@@ -32,6 +32,25 @@ document.querySelectorAll=selector=>selector.includes('input[type="file"]')?[pic
 assert.deepEqual(browser.instagramComposer(),{state:'ready',multiple:true});
 console.log('PASS full-page composer; multiple file inputs; detached media input');
 
+let shareClicks=0, inputEvents=0;
+globalThis.HTMLTextAreaElement=class {};
+globalThis.InputEvent=class {};
+const shareButton={textContent:'Share',getClientRects:()=>[{}],getAttribute:()=>null,contains:()=>false,click:()=>shareClicks++};
+const captionField={innerText:'',getClientRects:()=>[{}],getAttribute:key=>key==='aria-placeholder'?'Add a caption...':null,focus(){},dispatchEvent(){inputEvents++;}};
+const locationField={...captionField,getAttribute:key=>key==='aria-label'?'Add location':null};
+const finalDialog={getClientRects:()=>[{}],querySelectorAll:selector=>selector.startsWith('button')?[shareButton]:selector.startsWith('textarea')?[captionField,locationField]:[]};
+globalThis.window={getSelection:()=>({removeAllRanges(){},addRange(){}})};
+globalThis.document={querySelectorAll:selector=>selector.startsWith('[role="dialog"]')?[finalDialog]:[],createRange:()=>({selectNodeContents(){}}),execCommand:(cmd,ui,text)=>{captionField.innerText=text;return true;}};
+assert.equal(browser.advanceInstagramPost({caption:'Line 1\nLine 2'}),'caption_set');
+assert.equal(inputEvents,1);
+assert.equal(locationField.innerText,'');
+assert.equal(browser.advanceInstagramPost({caption:'Line 1\nLine 2'}),'ready');
+assert.equal(shareClicks,0,'preparing must not publish');
+assert.equal(browser.advanceInstagramPost({caption:'Wrong',submit:true}),'caption_changed');
+assert.equal(browser.advanceInstagramPost({caption:'Line 1\nLine 2',submit:true}),'submitted');
+assert.equal(shareClicks,1);
+console.log('PASS aria-placeholder caption; input event; location untouched; Share only after caption matches');
+
 class Element { constructor(){this.value='';this.hidden=false;this.disabled=false;this.children=[];} addEventListener(){} setAttribute(){} replaceChildren(...c){this.children=c;} append(...c){this.children.push(...c);} querySelectorAll(){return [];} }
 const elements=new Map(); const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
 globalThis.document={createElement:()=>new Element()};

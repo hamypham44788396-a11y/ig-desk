@@ -164,10 +164,15 @@ export function advanceInstagramPost({caption, cropRatio = 'original', cropRun, 
   if (!dialog) return 'waiting';
   const controls = pattern => [...dialog.querySelectorAll('button,[role="button"]')].filter(button =>
     visible(button) && !button.disabled && button.getAttribute('aria-disabled') !== 'true' &&
-    pattern.test((button.getAttribute('aria-label') || button.textContent).trim()));
+    pattern.test((button.getAttribute('aria-label') || button.textContent).trim()))
+    .filter((button,index,all) => !all.some(other => other !== button && button.contains(other)));
   const share = controls(/^(share|chia sẻ)$/i);
-  const fields = [...dialog.querySelectorAll('textarea,[contenteditable="true"][role="textbox"],[contenteditable="true"][aria-label]')]
-    .filter(field => visible(field) && /caption|chú thích/i.test(field.getAttribute('aria-label') || field.getAttribute('placeholder') || field.dataset.placeholder || ''));
+  const fields = [...dialog.querySelectorAll('textarea,[contenteditable="true"],[contenteditable="plaintext-only"]')]
+    .filter(field => visible(field) && /caption|chú thích/i.test([
+      field.getAttribute('aria-label'),field.getAttribute('aria-placeholder'),
+      field.getAttribute('placeholder'),field.getAttribute('data-placeholder'),
+      ...((field.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map(id => document.getElementById(id)?.textContent)),
+    ].filter(Boolean).join(' ')));
   if (share.length === 1 && fields.length === 1) {
     const field = fields[0];
     const value = () => field instanceof HTMLTextAreaElement ? field.value : field.innerText;
@@ -181,7 +186,12 @@ export function advanceInstagramPost({caption, cropRatio = 'original', cropRun, 
       if (field instanceof HTMLTextAreaElement) {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,caption);
       } else {
-        field.textContent = caption;
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(field);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        if (!document.execCommand('insertText',false,caption)) field.textContent = caption;
       }
       field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:caption}));
       return 'caption_set';
