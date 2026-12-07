@@ -1,6 +1,7 @@
 import {cancelScheduled, connectPublisher, publisherStatus, scheduleBatch, scheduleDraft} from './ig-publish.js';
 import {openUploadTab, publishInBrowser, ensureComposer} from './ig-browser.js';
 import {makeSchedule} from './batch-clock.js';
+import {reflowPending} from './resume-clock.js';
 
 const key = 'instagramDeskDrafts';
 const receiptKey = 'instagramDeskWebReceipts';
@@ -104,8 +105,8 @@ export function connectDesk(element) {
       status,
       cursor: current ? agenda.indexOf(current) : webRun.cursor,
       updatedAt: Date.now(),
-      items: agenda.map(({draft,when,state,error}) => ({
-        id: postKey(draft.url), batchId: draft.batchId, when, state: state ?? 'Chờ', error,
+      items: agenda.map(({draft,when,state,error,gapMs}) => ({
+        id: postKey(draft.url), batchId: draft.batchId, when, gapMs, state: state ?? 'Chờ', error,
       })),
     };
     await chrome.storage.local.set({[webRunKey]: webRun});
@@ -126,8 +127,8 @@ export function connectDesk(element) {
   }
   async function prepareNext() {
     if (!current) return;
-    while (current && (!current.draft.media?.length || !current.draft.complete)) {
-      current.state = 'Bỏ qua: thiếu bản nháp/media';
+    while (current && (current.state === 'Đã chia sẻ' || !current.draft.media?.length || !current.draft.complete)) {
+      if (current.state !== 'Đã chia sẻ') current.state = 'Bỏ qua: thiếu bản nháp/media';
       current = agenda[agenda.indexOf(current)+1];
     }
     if (!current) {
@@ -180,6 +181,8 @@ export function connectDesk(element) {
       });
       if (drafts[id]) drafts[id].webConfirmedAt = confirmed;
       item.state = 'Đã chia sẻ';
+      webRun.lastConfirmedAt = confirmed;
+      reflowPending(agenda,webRun.settings,confirmed,confirmed);
       const nextIndex = agenda.indexOf(item)+1;
       current = agenda[nextIndex];
       if (current) {
@@ -229,6 +232,8 @@ export function connectDesk(element) {
         const draft = drafts[id];
         if (!draft) throw Error('Chưa có dữ liệu bài này; lịch cũ được giữ nguyên.');
         if (draft.webSubmittedAt || receipts[id]?.webSubmittedAt) throw Error('Bài đã đánh dấu gửi, cần đối soát để tránh đăng trùng. Lịch vẫn được giữ.');
+        const confirmedTimes = agenda.map(item=>receipts[postKey(item.draft.url)]?.webConfirmedAt || drafts[postKey(item.draft.url)]?.webConfirmedAt || 0);
+        reflowPending(agenda,webRun.settings,Date.now(),Math.max(webRun.lastConfirmedAt || 0,...confirmedTimes));
         uploadId = undefined;
         current = pending;
         current.draft = draft;
@@ -425,7 +430,7 @@ export function connectDesk(element) {
       batchStatus.textContent = webRun.error;
       return;
     }
-    agenda = items.map(({id,batchId,when,state,error,draft}) => ({draft,when,state,error,id,batchId}));
+    agenda = items.map(({id,batchId,when,state,error,draft,gapMs}) => ({draft,when,state,error,id,batchId,gapMs}));
     showAgenda();
     if (saved.status !== 'running') {
       runButton.disabled = false;
@@ -467,6 +472,9 @@ export function connectDesk(element) {
       return;
     }
     element('stopBatch').hidden = false;
+    reflowPending(agenda,webRun.settings,Date.now(),webRun.lastConfirmedAt || 0);
+    await persistWebRun('running');
+    showAgenda();
     runButton.disabled = true;
     batchStatus.textContent = 'Đã khôi phục lô đã lưu; tiếp tục chờ hoặc xử lý bài kế tiếp.';
     void prepareNext();
