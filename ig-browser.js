@@ -38,7 +38,10 @@ export function instagramComposer({clickCreate = false, items} = {}) {
   // Instagram may show a Create menu before mounting the file input.
   const post = candidates(/^(post|bài viết)$/i)
     .filter(node => dialog?.contains(node) || node.closest('[role="menu"],[role="menuitem"]') ||
-      node.closest('a,[role="link"]')?.getAttribute('href') === '/create/select/');
+      node.closest('a,[role="link"]')?.getAttribute('href') === '/create/select/' ||
+      (!dialog && !node.closest('main,[role="main"],article,[role="article"]') &&
+       [...node.querySelectorAll('svg[aria-label],img[alt]')].some(icon =>
+         /^(post|bài viết)$/i.test(icon.getAttribute('aria-label') || icon.getAttribute('alt') || ''))));
   if (!post.length) {
     // The desktop Create flyout can render plain div rows without menu roles.
     const labels = [...document.querySelectorAll('span,div,a,button,[aria-label],svg title')].filter(node =>

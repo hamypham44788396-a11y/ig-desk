@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "icons": {"128": "kglobal-icon.png"},
   "name": "IG Desk Web",
-  "version": "1.6.17",
+  "version": "1.6.18",
   "minimum_chrome_version": "116",
   "description": "Đọc bài và xuất caption, ảnh, video từ tab Instagram đang mở.",
   "permissions": [

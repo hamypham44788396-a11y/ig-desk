@@ -1,0 +1,35 @@
+KIEM TRA TRUC TIEP IG DESK - 2026-12-07 (Asia/Bangkok)
+
+1. Chrome via 2 / tann_phaam
+- Dang o Create new post, media da hien.
+- Accessibility thay button Share va textbox Add a caption...
+- Textbox rong; bo dem 33/2,200.
+- IG Desk bao: Chua tim thay buoc dien caption va nut Chia se.
+- Bai SAVVY dau lo van hien Dang soan.
+- Chua xac minh duoc nguyen nhan DOM/editor. Khong coi test mock thanh cong la nghiem thu Instagram.
+
+2. Chrome via 3 / nguyenn_lich
+- IG Desk bao No tab with id: 1437874332.
+- 60 ban nhap; lich 20:21, cach 4 phut, sai so 45 giay van con.
+- Giao dien hien nhom Create new va link Post truc tiep, href https://www.instagram.com/#, icon Post.
+- Khong phai luc nao cung co nut Create roi menu Post/Live video/Ad.
+- Computer Use bam dung Post truc tiep: mo duoc dialog Create new post, Drag photos and videos here, Select from computer.
+- Tam zoom 80% de hien nut bi khuat; da gui Control+0 de tra ve 100%.
+- Khong upload media, khong bam Share, khong chay lai lo.
+
+3. Ket luan va gioi han
+- Hai cua so dung o hai buoc khac nhau: loi editor caption va loi tham chieu tab/nhan dien diem vao tao bai.
+- Script hien tai loc Post theo menu, dialog hoac href /create/select/; link Post truc tiep o thanh dieu huong href # bi loai.
+- Chua doc duoc version dang nap tren trang Extensions cua tung profile; khong khang dinh da xac minh cung version.
+- Khong sua/xoa du lieu lo, timestamp hay bien da chia se.
+- Can kiem thu lai bang chinh extension tren ca hai bien the, khong thay the bang viec agent tu dang.
+
+UPDATE: 1.6.18 - kiem thu truc tiep bang code extension
+- Da doc version trong Chrome: via 2 truoc reload la 1.6.16; via 3 la 1.6.17. Khong phai cung version.
+- Da reload ca hai va doc lai 1.6.18.
+- check-composer.html goi advanceInstagramPost tren tab 1437874335, draft SAVVY: caption_set -> ready.
+- AX Instagram xac nhan caption day du va 329/2,200; Share hien. Khong nhap caption bang Computer Use trong lan kiem thu nay.
+- Via 3: trang kiem tra goi ensureComposer tren tab 1437874291: {multiple:true,state:ready}.
+- AX tab dich xac nhan Create new post va Select from computer.
+- Khong bam Share; chua nghiem thu dang bai hay het lo. Khong thay doi du lieu lich, ban nhap, receipt.
+- Them bo kiem tra khong dang de tai hien loi; giu nguyen co che Create menu cu va ho tro Post truc tiep co icon Post ngoai main/article.

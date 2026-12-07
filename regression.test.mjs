@@ -31,6 +31,14 @@ composer.querySelectorAll=()=>[];
 document.querySelectorAll=selector=>selector.includes('input[type="file"]')?[picker]:[];
 assert.deepEqual(browser.instagramComposer(),{state:'ready',multiple:true});
 console.log('PASS full-page composer; multiple file inputs; detached media input');
+let directClicks=0;
+const directPost={textContent:'Post',getClientRects:()=>[{}],getAttribute:()=>null,contains:()=>false,
+  closest:selector=>selector==='button,a,[role="button"],[role="link"],[role="menuitem"]'?directPost:null,
+  querySelectorAll:()=>[{getAttribute:()=> 'Post'}],click:()=>directClicks++};
+globalThis.document={title:'Instagram',querySelectorAll:selector=>selector.startsWith('[aria-label]')?[directPost]:[]};
+assert.equal(browser.instagramComposer({clickCreate:true}).state,'post_clicked');
+assert.equal(directClicks,1,'direct sidebar Post with # URL must open composer');
+console.log('PASS direct sidebar Post without Create menu');
 
 let shareClicks=0, inputEvents=0;
 globalThis.HTMLTextAreaElement=class {};
