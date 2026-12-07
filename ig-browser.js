@@ -182,6 +182,10 @@ export function advanceInstagramPost({caption, cropRatio = 'original', cropRun, 
       return 'submitted';
     }
     if (value().replaceAll('\r','').trim() !== caption.replaceAll('\r','').trim()) {
+      const previous = globalThis.__igDeskCaption;
+      const attempts = previous?.run === cropRun && previous?.field === field && previous?.caption === caption ? previous.attempts : 0;
+      if (attempts >= 2) return 'caption_input_failed';
+      globalThis.__igDeskCaption = {run:cropRun,field,caption,attempts:attempts+1};
       field.focus();
       if (field instanceof HTMLTextAreaElement) {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,caption);
@@ -191,9 +195,18 @@ export function advanceInstagramPost({caption, cropRatio = 'original', cropRun, 
         range.selectNodeContents(field);
         selection.removeAllRanges();
         selection.addRange(range);
-        if (!document.execCommand('insertText',false,caption)) field.textContent = caption;
+        // Let Instagram's editor handle multiline paste. Mutating textContent or
+        // firing a second input after execCommand desynchronizes its editor state.
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain',caption);
+        const handled = !field.dispatchEvent(new ClipboardEvent('paste',{
+          bubbles:true,cancelable:true,composed:true,clipboardData,
+        }));
+        if (!handled && !document.execCommand('insertText',false,caption)) return 'caption_input_failed';
       }
-      field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:caption}));
+      if (field instanceof HTMLTextAreaElement) {
+        field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:caption}));
+      }
       return 'caption_set';
     }
     return 'ready';
@@ -267,6 +280,7 @@ export async function publishInBrowser(draft, tabId, beforeSubmit) {
       if (state === 'crop_selected') waitingForCrop = false;
       if (state === expected) return true;
       if (state === 'previous_receipt') throw Error('Instagram còn thông báo chia sẻ của một bài trước.');
+      if (state === 'caption_input_failed') throw Error('Instagram chưa giữ được caption sau khi nhập. Giữ nguyên bài đang soạn để kiểm tra.');
       await new Promise(resolve => setTimeout(resolve,500));
     }
     return false;

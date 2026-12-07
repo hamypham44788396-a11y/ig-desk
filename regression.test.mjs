@@ -35,8 +35,10 @@ console.log('PASS full-page composer; multiple file inputs; detached media input
 let shareClicks=0, inputEvents=0;
 globalThis.HTMLTextAreaElement=class {};
 globalThis.InputEvent=class {};
+globalThis.DataTransfer=class {setData(type,text){this.text=text;} getData(){return this.text;}};
+globalThis.ClipboardEvent=class {constructor(type,options){this.type=type;Object.assign(this,options);}};
 const shareButton={textContent:'Share',getClientRects:()=>[{}],getAttribute:()=>null,contains:()=>false,click:()=>shareClicks++};
-const captionField={innerText:'',getClientRects:()=>[{}],getAttribute:key=>key==='aria-placeholder'?'Add a caption...':null,focus(){},dispatchEvent(){inputEvents++;}};
+const captionField={innerText:'',getClientRects:()=>[{}],getAttribute:key=>key==='aria-placeholder'?'Add a caption...':null,focus(){},dispatchEvent(event){assert.equal(event.type,'paste','no synthetic duplicate input');inputEvents++;this.innerText=event.clipboardData.getData('text/plain');return false;}};
 const locationField={...captionField,getAttribute:key=>key==='aria-label'?'Add location':null};
 const finalDialog={getClientRects:()=>[{}],querySelectorAll:selector=>selector.startsWith('button')?[shareButton]:selector.startsWith('textarea')?[captionField,locationField]:[]};
 globalThis.window={getSelection:()=>({removeAllRanges(){},addRange(){}})};
@@ -49,7 +51,16 @@ assert.equal(shareClicks,0,'preparing must not publish');
 assert.equal(browser.advanceInstagramPost({caption:'Wrong',submit:true}),'caption_changed');
 assert.equal(browser.advanceInstagramPost({caption:'Line 1\nLine 2',submit:true}),'submitted');
 assert.equal(shareClicks,1);
-console.log('PASS aria-placeholder caption; input event; location untouched; Share only after caption matches');
+captionField.innerText='';
+captionField.dispatchEvent=()=>true;
+globalThis.__igDeskCaption=undefined;
+assert.equal(browser.advanceInstagramPost({caption:'Fallback'}),'caption_set');
+assert.equal(captionField.innerText,'Fallback');
+captionField.innerText='';
+document.execCommand=()=>false;
+assert.equal(browser.advanceInstagramPost({caption:'Rejected'}),'caption_input_failed');
+assert.equal(captionField.innerText,'','do not fake editor state using textContent');
+console.log('PASS multiline editor paste; native fallback; no duplicate input; rejected insertion never submits');
 
 class Element { constructor(){this.value='';this.hidden=false;this.disabled=false;this.children=[];} addEventListener(){} setAttribute(){} replaceChildren(...c){this.children=c;} append(...c){this.children.push(...c);} querySelectorAll(){return [];} }
 const elements=new Map(); const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
