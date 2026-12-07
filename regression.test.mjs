@@ -32,12 +32,12 @@ document.querySelectorAll=selector=>selector.includes('input[type="file"]')?[pic
 assert.deepEqual(browser.instagramComposer(),{state:'ready',multiple:true});
 console.log('PASS full-page composer; multiple file inputs; detached media input');
 
-class Element { constructor(){this.value='';this.hidden=false;this.disabled=false;this.children=[];} setAttribute(){} replaceChildren(...c){this.children=c;} append(...c){this.children.push(...c);} querySelectorAll(){return [];} }
+class Element { constructor(){this.value='';this.hidden=false;this.disabled=false;this.children=[];} addEventListener(){} setAttribute(){} replaceChildren(...c){this.children=c;} append(...c){this.children.push(...c);} querySelectorAll(){return [];} }
 const elements=new Map(); const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
 globalThis.document={createElement:()=>new Element()};
 const draft={url:'https://www.instagram.com/p/ABC/',caption:'Caption',media:[{kind:'image',url:'https://a.fbcdn.net/a.jpg'}],complete:true,errors:[],batchId:'batch',addedAt:1};
 const when=Date.now()-5000;
-const db={instagramDeskDrafts:{'post:ABC':draft},instagramDeskWebRun:{version:1,status:'paused',items:[{id:'post:ABC',batchId:'batch',when,state:'Dừng ở bước soạn'}],settings:{time:'2026-12-07T20:00',interval:'4',jitter:'72'}}};
+const db={instagramDeskDrafts:{'post:ABC':draft},instagramDeskWebRun:{version:1,status:'paused',items:[{id:'post:ABC',batchId:'old-scan',when,state:'Dừng ở bước soạn'}],settings:{time:'2026-12-07T20:00',interval:'4',jitter:'72'}}};
 const before=JSON.stringify(db.instagramDeskDrafts);
 globalThis.chrome={runtime:{getManifest:()=>({name:'IG Desk Web'})},storage:{local:{get:async keys=>Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(db[k])])),set:async obj=>Object.assign(db,structuredClone(obj))},onChanged:{addListener(){}}}};
 let source=await readFile(new URL('./desk.js',import.meta.url),'utf8');

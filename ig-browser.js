@@ -33,7 +33,7 @@ export function instagramComposer({clickCreate = false, items} = {}) {
       const action = node.closest('button,a,[role="button"],[role="link"],[role="menuitem"]');
       if (action && visible(action) && pattern.test((node.getAttribute('aria-label') || node.textContent).trim())) matches.add(action);
     }
-    return [...matches];
+    return [...matches].filter(action => ![...matches].some(other => other !== action && action.contains(other)));
   };
   // Instagram may show a Create menu before mounting the file input.
   const post = candidates(/^(post|bài viết)$/i)
@@ -70,7 +70,14 @@ export function instagramComposer({clickCreate = false, items} = {}) {
   if (post.length === 1) { post[0].click(); return {state:'post_clicked'}; }
   if (dialog) return {state:'dialog_open'};
   const create = candidates(/^(create|tạo|tạo mới|new post|bài viết mới)$/i);
-  if (clickCreate && create.length === 1) { create[0].click(); return {state:'create_clicked'}; }
+  // Responsive navigation can mount several equivalent controls. Prefer the
+  // rendered navigation link with an explicit New post icon.
+  const iconActions = [...document.querySelectorAll('svg[aria-label],img[alt]')]
+    .filter(node => /^(new post|create|tạo|bài viết mới)$/i.test(node.getAttribute('aria-label') || node.getAttribute('alt') || ''))
+    .map(node => node.closest('a,button,[role="link"],[role="button"]'))
+    .filter(node => node && visible(node));
+  const action = iconActions[0] || create[0];
+  if (clickCreate && action) { action.click(); return {state:'create_clicked'}; }
   return {state:'waiting'};
 }
 
@@ -97,15 +104,8 @@ export async function openUploadTab(previousId) {
   }
 }
 
-export async function prepareInBrowser(draft, uploadId) {
-  if (!draft.complete || !draft.media.length) throw Error('Chọn bản nháp đã đọc đủ media.');
-  const [tab] = uploadId === undefined ? await chrome.tabs.query({active:true,currentWindow:true})
-    : [await chrome.tabs.get(uploadId).catch(() => null)];
-  if (!tab) throw Error('No tab with id: ' + uploadId);
-  if (!tab?.url || new URL(tab.url).origin !== 'https://www.instagram.com') {
-    throw Error('Mở Instagram trên tab hiện tại, chọn Tạo bài viết rồi thử lại.');
-  }
-  const target = {tabId:tab.id};
+export async function ensureComposer(tabId) {
+  const target = {tabId};
   let probe;
   let clicked = false;
   for (let attempt = 0; attempt < 28; attempt++) {
@@ -118,6 +118,14 @@ export async function prepareInBrowser(draft, uploadId) {
   }
   if (probe?.result?.state === 'occupied') throw Error('Trình soạn đã có media từ trước. IG Desk giữ nguyên bài đang soạn.');
   if (probe?.result?.state !== 'ready') throw Error('Instagram chưa mở bộ chọn media sau khi thử Tạo → Bài viết.');
+  return probe;
+}
+
+export async function prepareInBrowser(draft, uploadId) {
+  if (!draft.complete || !draft.media.length) throw Error('Chọn bản nháp đã đọc đủ media.');
+  const tab = await chrome.tabs.get(uploadId).catch(() => null);
+  if (!tab) throw Error('No tab with id: ' + uploadId);
+  const probe = await ensureComposer(tab.id);
   if (draft.media.length > 1 && !probe.result.multiple) throw Error('Instagram đã mở trình soạn nhưng tài khoản này chỉ có bộ chọn một tệp.');
   const items = await loadWebMedia(draft.media);
   const [result] = await chrome.scripting.executeScript({

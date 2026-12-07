@@ -1,5 +1,5 @@
 import {cancelScheduled, connectPublisher, publisherStatus, scheduleBatch, scheduleDraft} from './ig-publish.js';
-import {openUploadTab, publishInBrowser} from './ig-browser.js';
+import {openUploadTab, publishInBrowser, ensureComposer} from './ig-browser.js';
 import {makeSchedule} from './batch-clock.js';
 
 const key = 'instagramDeskDrafts';
@@ -69,8 +69,10 @@ export function connectDesk(element) {
   }
   element('openUpload').onclick = async () => {
     try {
-      await openUpload();
-      status.textContent = 'Đã mở tab đăng.';
+      const tabId = await openUpload();
+      const probe = await ensureComposer(tabId);
+      status.textContent = probe.result.multiple ? 'Đã mở bộ chọn media, hỗ trợ album nhiều tệp.' : 'Đã mở bộ chọn media một tệp.';
+      batchStatus.textContent = status.textContent;
     } catch (error) { status.textContent = error.message; }
   };
   element('copyCaption').onclick = async () => {
@@ -85,6 +87,16 @@ export function connectDesk(element) {
   let preparing = false;
   let webRun;
   let restoredRun = false;
+  for (const id of ['batchTime','batchInterval','batchJitter']) {
+    element(id).addEventListener('change', async () => {
+      const settings = {time:element('batchTime').value,interval:element('batchInterval').value,jitter:element('batchJitter').value};
+      await chrome.storage.local.set({instagramDeskWebClock:settings});
+      if (webRun) {
+        webRun.settings = settings;
+        await chrome.storage.local.set({[webRunKey]:webRun});
+      }
+    });
+  }
   async function persistWebRun(status = webRun?.status) {
     if (!browserMode || !webRun) return;
     webRun = {
@@ -114,6 +126,17 @@ export function connectDesk(element) {
   }
   async function prepareNext() {
     if (!current) return;
+    while (current && (!current.draft.media?.length || !current.draft.complete)) {
+      current.state = 'Bỏ qua: thiếu bản nháp/media';
+      current = agenda[agenda.indexOf(current)+1];
+    }
+    if (!current) {
+      stopWeb();
+      await persistWebRun('complete');
+      showAgenda();
+      batchStatus.textContent = 'Đã xử lý hết các bài có dữ liệu; các bài thiếu vẫn được ghi trong lịch.';
+      return;
+    }
     const delay = current.when-Date.now();
     if (delay > 0) {
       batchStatus.textContent = 'Đã lưu lịch. Đang chờ tới giờ bài tiếp theo.';
@@ -200,11 +223,11 @@ export function connectDesk(element) {
           const id = postKey(item.draft.url);
           if (drafts[id]?.webConfirmedAt || receipts[id]?.webConfirmedAt) item.state = 'Đã chia sẻ';
         }
-        const pending = agenda.find(item => item.state !== 'Đã chia sẻ');
+        const pending = agenda.find(item => item.state !== 'Đã chia sẻ' && item.draft.complete && item.draft.media?.length);
         if (!pending) throw Error('Lô đã được xác nhận đăng hết.');
         const id = postKey(pending.draft.url);
         const draft = drafts[id];
-        if (!draft || draft.batchId !== pending.draft.batchId) throw Error('Bản nháp đã đổi; giữ lịch cũ để kiểm tra.');
+        if (!draft) throw Error('Chưa có dữ liệu bài này; lịch cũ được giữ nguyên.');
         if (draft.webSubmittedAt || receipts[id]?.webSubmittedAt) throw Error('Bài đã đánh dấu gửi, cần đối soát để tránh đăng trùng. Lịch vẫn được giữ.');
         uploadId = undefined;
         current = pending;
@@ -376,16 +399,17 @@ export function connectDesk(element) {
     if (!saved || saved.version !== 1 || !Array.isArray(saved.items) || !saved.items.length) return;
     const items = saved.items.map(item => {
       const draft = drafts[item.id];
-      if (!draft || draft.batchId !== item.batchId || postKey(draft.url) !== item.id) {
-        return {...item, draft:null, state:item.state || 'Chờ'};
+      if (!draft || postKey(draft.url) !== item.id) {
+        return {...item, draft:{url:'https://www.instagram.com/p/'+item.id.replace(/^post:/,'')+'/',caption:'Bài thiếu dữ liệu '+item.id,media:[],complete:false,batchId:item.batchId}, state:'Bỏ qua: thiếu bản nháp/media'};
       }
       return {...item, draft, state:item.state || 'Chờ'};
     });
     webRun = saved;
-    if (saved.settings) {
-      element('batchTime').value = saved.settings.time || '';
-      element('batchInterval').value = saved.settings.interval;
-      element('batchJitter').value = saved.settings.jitter;
+    const clockSettings = saved.settings || (await chrome.storage.local.get('instagramDeskWebClock')).instagramDeskWebClock;
+    if (clockSettings) {
+      element('batchTime').value = clockSettings.time || '';
+      element('batchInterval').value = clockSettings.interval;
+      element('batchJitter').value = clockSettings.jitter;
     } else if (saved.items[0]?.when) {
       const first = new Date(saved.items[0].when);
       element('batchTime').value = new Date(first.getTime()-first.getTimezoneOffset()*60000).toISOString().slice(0,16);
@@ -407,7 +431,7 @@ export function connectDesk(element) {
       runButton.disabled = false;
       runButton.textContent = saved.status === 'paused' ? 'Tiếp tục lô' : 'Chạy';
       batchStatus.textContent = saved.status === 'complete' ? 'Lô đã đăng hết.'
-        : saved.error || 'Lịch đã lưu ở trạng thái tạm dừng.';
+        : 'Lịch đã khôi phục theo link bài. Bấm Tiếp tục lô; bài thiếu dữ liệu sẽ được ghi rõ và bỏ qua.';
       return;
     }
     let index = items.findIndex(item => item.state !== 'Đã chia sẻ');
