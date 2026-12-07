@@ -1,0 +1,61 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Quét lô Instagram</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="kglobal-icon.png"><link rel="stylesheet" href="brand.css">
+<header class="desk-brand"><img src="kglobal-icon.png" alt="K-Global"><div><h1>IG Desk Web</h1></div></header>
+<nav aria-label="Chức năng"><button id="showReader" aria-pressed="true">Quét Instagram</button> <button id="showDesk" aria-pressed="false">IG Desk</button></nav>
+<div id="readerView">
+<form id="form"><label>Link profile Instagram <input id="profile" type="url" required placeholder="https://www.instagram.com/james_7070/"></label>
+<label>Số bài <input id="count" type="number" min="1" max="500" required value="40"></label>
+<button id="start">Quét cả lô</button> <button type="button" id="stop" disabled>Dừng sau bài hiện tại</button></form>
+<section><h2>Kết quả quét</h2>
+<p id="status" role="status"></p>
+<button id="copy" disabled>Copy</button>
+<details id="mediaPreview" hidden><summary>Xem ảnh từ Media JSON</summary>
+<label>Bài <select id="previewPost"></select></label>
+<div id="previewImages"></div></details>
+<p id="docsStatus" role="status"></p><ol id="results"></ol>
+</section>
+<section><details><summary>Tùy chọn xuất và nhập</summary>
+<label>Dùng lại danh sách đã lưu <input id="savedLinks" type="file" accept=".json,application/json"></label>
+<button id="docs" disabled>Xuất Google Docs cho FB Desk</button> <a id="docsLink" hidden target="_blank" rel="noopener">Mở Google Docs</a>
+</details></section>
+</div>
+<section id="deskView" hidden>
+<h2>Kho bản nháp</h2>
+<p id="draftCount"></p>
+ <button id="openUpload" hidden>Mở tab đăng Instagram</button>
+<fieldset>
+<legend>Đồng hồ đăng cả lô</legend>
+<label>Giờ bắt đầu <input id="batchTime" type="datetime-local"></label>
+<label>Cách nhau <input id="batchInterval" type="number" min="1" value="10"> phút</label>
+<label>Sai số ± <input id="batchJitter" type="number" min="0" value="0"> giây</label>
+<button id="runBatch">Chạy</button> <button id="stopBatch" hidden>Dừng lịch Web</button>
+<p id="batchStatus" role="status"></p>
+<ol id="batchAgenda"></ol>
+</fieldset>
+<ol id="drafts" class="draft-list" aria-label="Các bài đã lưu"></ol>
+<div id="draftEditor" hidden>
+<p><a id="draftSource" target="_blank" rel="noopener">Mở bài nguồn</a></p>
+<label>Caption <textarea id="draftCaption" rows="6" style="width:100%"></textarea></label>
+<ol id="draftMedia"></ol>
+<button id="saveCaption">Lưu caption</button>
+<div id="browserPublishing" hidden>
+<button id="copyCaption">Copy caption</button>
+</div>
+<div id="apiPublishing">
+<label>Thời điểm đăng trên máy <input id="publishTime" type="datetime-local"></label>
+<button id="publishNow">Đăng ngay</button> <button id="schedulePublish">Lên lịch</button>
+</div>
+</div>
+<p id="deskStatus" role="status"></p>
+<div id="apiConnection">
+<details><summary>Kết nối Instagram</summary>
+<label>Access token Instagram <input id="publishToken" type="password" autocomplete="off"></label>
+<button id="connectPublish">Kết nối tài khoản</button>
+<p id="publisherAccount"></p>
+</details>
+<h2>Lịch đăng</h2>
+<ol id="publishQueue"></ol>
+</div>
+</section>
+<script type="module" src="batch.js"></script></html>
