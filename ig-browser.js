@@ -149,7 +149,7 @@ export function instagramCropRatio(media) {
   return 'original';
 }
 
-export function advanceInstagramPost({caption, cropRatio = 'original', cropRun, submit = false, verify = false}) {
+export function advanceInstagramPost({caption, cropRatio = 'original', cropRun, captionIntervalMs = 250, submit = false, verify = false}) {
   const visible = node => node.getClientRects().length > 0;
   const dialogs = [...document.querySelectorAll('[role="dialog"],dialog[open]')].filter(visible);
   if (!dialogs.length && /create new post|tạo bài viết mới/i.test(document.title)) {
@@ -185,32 +185,41 @@ export function advanceInstagramPost({caption, cropRatio = 'original', cropRun, 
       return 'submitted';
     }
     if (value().replaceAll('\r','').trim() !== caption.replaceAll('\r','').trim()) {
-      const previous = globalThis.__igDeskCaption;
-      const attempts = previous?.run === cropRun && previous?.field === field && previous?.caption === caption ? previous.attempts : 0;
-      if (attempts >= 2) return 'caption_input_failed';
-      globalThis.__igDeskCaption = {run:cropRun,field,caption,attempts:attempts+1};
+      const normalize = text => text.replaceAll('\r','').trim();
+      let progress = globalThis.__igDeskCaption;
+      if (progress?.run !== cropRun || progress?.field !== field || progress?.caption !== caption) {
+        // Never erase existing user text to start paced input.
+        if (normalize(value())) return 'caption_changed';
+        progress = globalThis.__igDeskCaption = {run:cropRun,field,caption,index:0,expected:'',lastAt:0,
+          parts:[...new Intl.Segmenter('vi',{granularity:'grapheme'}).segment(caption)].map(part=>part.segment)};
+      }
+      if (normalize(value()) !== normalize(progress.expected)) return 'caption_input_failed';
+      if (progress.index >= progress.parts.length) return 'caption_input_failed';
+      const interval = Number.isFinite(captionIntervalMs) ? Math.max(100,captionIntervalMs) : 250;
+      if (progress.index && Date.now()-progress.lastAt < interval) return 'caption_typing';
+      const character = progress.parts[progress.index];
       field.focus();
       if (field instanceof HTMLTextAreaElement) {
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,caption);
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,progress.expected+character);
+        field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:character}));
       } else {
         const selection = window.getSelection();
         const range = document.createRange();
         range.selectNodeContents(field);
+        range.collapse(false);
         selection.removeAllRanges();
         selection.addRange(range);
-        // Let Instagram's editor handle multiline paste. Mutating textContent or
-        // firing a second input after execCommand desynchronizes its editor state.
         const clipboardData = new DataTransfer();
-        clipboardData.setData('text/plain',caption);
+        clipboardData.setData('text/plain',character);
         const handled = !field.dispatchEvent(new ClipboardEvent('paste',{
           bubbles:true,cancelable:true,composed:true,clipboardData,
         }));
-        if (!handled && !document.execCommand('insertText',false,caption)) return 'caption_input_failed';
+        if (!handled && !document.execCommand('insertText',false,character)) return 'caption_input_failed';
       }
-      if (field instanceof HTMLTextAreaElement) {
-        field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:caption}));
-      }
-      return 'caption_set';
+      progress.expected += character;
+      progress.index++;
+      progress.lastAt = Date.now();
+      return 'caption_typing';
     }
     return 'ready';
   }
@@ -283,12 +292,13 @@ export async function publishInBrowser(draft, tabId, beforeSubmit) {
       if (state === 'crop_selected') waitingForCrop = false;
       if (state === expected) return true;
       if (state === 'previous_receipt') throw Error('Instagram còn thông báo chia sẻ của một bài trước.');
+      if (state === 'caption_changed') throw Error('Caption đang soạn khác bản nháp. Giữ nguyên để kiểm tra.');
       if (state === 'caption_input_failed') throw Error('Instagram chưa giữ được caption sau khi nhập. Giữ nguyên bài đang soạn để kiểm tra.');
-      await new Promise(resolve => setTimeout(resolve,500));
+      await new Promise(resolve => setTimeout(resolve,250));
     }
     return false;
   };
-  if (!await wait(75,{},'ready')) throw Error(waitingForCrop ? 'Chưa chọn được tỷ lệ tại bước Cắt. IG Desk dừng ở bản nháp.' : 'Chưa tìm thấy bước điền caption và nút Chia sẻ.');
+  if (!await wait(75 + Array.from(draft.caption).length * 0.5,{},'ready')) throw Error(waitingForCrop ? 'Chưa chọn được tỷ lệ tại bước Cắt. IG Desk dừng ở bản nháp.' : 'Chưa tìm thấy bước điền caption và nút Chia sẻ.');
   await beforeSubmit();
   if (await run({submit:true}) !== 'submitted') throw Error('Hộp soạn thay đổi tại bước Chia sẻ. Cần đối soát.');
   if (!await wait(120,{verify:true},'shared')) throw Error('Instagram chưa xác nhận đã chia sẻ. Cần đối soát.');

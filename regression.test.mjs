@@ -46,29 +46,34 @@ globalThis.InputEvent=class {};
 globalThis.DataTransfer=class {setData(type,text){this.text=text;} getData(){return this.text;}};
 globalThis.ClipboardEvent=class {constructor(type,options){this.type=type;Object.assign(this,options);}};
 const shareButton={textContent:'Share',getClientRects:()=>[{}],getAttribute:()=>null,contains:()=>false,click:()=>shareClicks++};
-const captionField={innerText:'',getClientRects:()=>[{}],getAttribute:key=>key==='aria-placeholder'?'Add a caption...':null,focus(){},dispatchEvent(event){assert.equal(event.type,'paste','no synthetic duplicate input');inputEvents++;this.innerText=event.clipboardData.getData('text/plain');return false;}};
+const captionField={innerText:'',getClientRects:()=>[{}],getAttribute:key=>key==='aria-placeholder'?'Add a caption...':null,focus(){},dispatchEvent(event){assert.equal(event.type,'paste','no synthetic duplicate input');inputEvents++;this.innerText+=event.clipboardData.getData('text/plain');return false;}};
 const locationField={...captionField,getAttribute:key=>key==='aria-label'?'Add location':null};
 const finalDialog={getClientRects:()=>[{}],querySelectorAll:selector=>selector.startsWith('button')?[shareButton]:selector.startsWith('textarea')?[captionField,locationField]:[]};
 globalThis.window={getSelection:()=>({removeAllRanges(){},addRange(){}})};
-globalThis.document={querySelectorAll:selector=>selector.startsWith('[role="dialog"]')?[finalDialog]:[],createRange:()=>({selectNodeContents(){}}),execCommand:(cmd,ui,text)=>{captionField.innerText=text;return true;}};
-assert.equal(browser.advanceInstagramPost({caption:'Line 1\nLine 2'}),'caption_set');
-assert.equal(inputEvents,1);
+globalThis.document={querySelectorAll:selector=>selector.startsWith('[role="dialog"]')?[finalDialog]:[],createRange:()=>({selectNodeContents(){},collapse(){}}),execCommand:(cmd,ui,text)=>{captionField.innerText+=text;return true;}};
+const realNow=Date.now; let now=1000; Date.now=()=>now;
+const paced='Tiếng Việt\n👍🏽!';
+const parts=[...new Intl.Segmenter('vi',{granularity:'grapheme'}).segment(paced)].map(x=>x.segment);
+for (let i=0;i<parts.length;i++) {
+  assert.equal(browser.advanceInstagramPost({caption:paced,cropRun:'paced'}),'caption_typing');
+  assert.equal(captionField.innerText,parts.slice(0,i+1).join(''));
+  assert.equal(shareClicks,0);
+  if (i<parts.length-1) {
+    assert.equal(browser.advanceInstagramPost({caption:paced,cropRun:'paced'}),'caption_typing');
+    assert.equal(inputEvents,i+1,'must not burst when polled too soon');
+    assert.equal(browser.advanceInstagramPost({caption:paced,cropRun:'paced',submit:true}),'caption_changed');
+  }
+  now+=250;
+}
+assert.equal(browser.advanceInstagramPost({caption:paced,cropRun:'paced'}),'ready');
 assert.equal(locationField.innerText,'');
-assert.equal(browser.advanceInstagramPost({caption:'Line 1\nLine 2'}),'ready');
-assert.equal(shareClicks,0,'preparing must not publish');
-assert.equal(browser.advanceInstagramPost({caption:'Wrong',submit:true}),'caption_changed');
-assert.equal(browser.advanceInstagramPost({caption:'Line 1\nLine 2',submit:true}),'submitted');
+assert.equal(browser.advanceInstagramPost({caption:paced,cropRun:'paced',submit:true}),'submitted');
 assert.equal(shareClicks,1);
-captionField.innerText='';
-captionField.dispatchEvent=()=>true;
-globalThis.__igDeskCaption=undefined;
-assert.equal(browser.advanceInstagramPost({caption:'Fallback'}),'caption_set');
-assert.equal(captionField.innerText,'Fallback');
-captionField.innerText='';
-document.execCommand=()=>false;
-assert.equal(browser.advanceInstagramPost({caption:'Rejected'}),'caption_input_failed');
-assert.equal(captionField.innerText,'','do not fake editor state using textContent');
-console.log('PASS multiline editor paste; native fallback; no duplicate input; rejected insertion never submits');
+captionField.innerText='User edit';
+assert.equal(browser.advanceInstagramPost({caption:'Different',cropRun:'new'}),'caption_changed');
+assert.equal(captionField.innerText,'User edit');
+Date.now=realNow;
+console.log('PASS paced graphemes; no burst; multiline/emoji; no early Share; user text preserved');
 
 class Element { constructor(){this.value='';this.hidden=false;this.disabled=false;this.children=[];} addEventListener(){} setAttribute(){} replaceChildren(...c){this.children=c;} append(...c){this.children.push(...c);} querySelectorAll(){return [];} }
 const elements=new Map(); const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};

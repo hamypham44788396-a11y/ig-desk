@@ -19,11 +19,11 @@ document.querySelector('#check').onclick = async () => {
   result.textContent = '';
   try {
     // Submit=true is intentionally never passed by this diagnostic.
-    for (let i=0;i<4;i++) {
+    for (let i=0;i<Array.from(caption).length+8;i++) {
       const [response] = await chrome.scripting.executeScript({target,func:advanceInstagramPost,args:[{caption,cropRun}]});
       result.textContent += `${i+1}: ${response.result}\n`;
       if (response.result === 'ready' || response.result === 'caption_input_failed') break;
-      await new Promise(resolve=>setTimeout(resolve,500));
+      await new Promise(resolve=>setTimeout(resolve,250));
     }
   } catch(error) {result.textContent += error.message;}
 };
